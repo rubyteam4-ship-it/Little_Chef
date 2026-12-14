@@ -1,17 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Database, LogOut, Plus, Save, User } from 'lucide-react';
+import { Database, LogOut, Plus, Save, Send, User } from 'lucide-react';
 import { CUISINES } from '../data/cuisines';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { isSupabaseConfigured } from '../lib/supabase';
 import { RecipeCard } from '../components/recipe/RecipeCard';
 import { SubmitRecipeModal } from '../components/recipe/SubmitRecipeModal';
 import type { CountrySlug, UserProfile } from '../types';
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateProfile, signOut } = useAuth();
+  const { user, isFirebaseUser, updateProfile, signOut } = useAuth();
   const { recipes, favorites, mealPlan, notify } = useApp();
   const { localize, t } = useLanguage();
   const navigate = useNavigate();
@@ -77,12 +76,25 @@ export const ProfilePage: React.FC = () => {
             <div>
               <h1 className="font-display text-3xl font-bold text-[#241E1A]">{user.fullName}</h1>
               <p className="text-sm text-[#64584E]">{user.email}</p>
-              <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full bg-[#FDFBF7] border border-[#E2D6C3] text-[11px] font-semibold text-[#5F7A61]">
-                <Database className="w-3.5 h-3.5" />
-                <span>
-                  {t.profile.backendMode}:{' '}
-                  {isSupabaseConfigured ? t.profile.supabaseConnected : t.profile.localMode}
-                </span>
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDFBF7] border border-[#E2D6C3] text-[11px] font-semibold text-[#5F7A61]">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>
+                    {t.profile.backendMode}:{' '}
+                    {isFirebaseUser ? t.profile.firebaseConnected : t.profile.localMode}
+                  </span>
+                </div>
+                <Link
+                  to="/telegram"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDFBF7] border border-[#E2D6C3] hover:border-[#E06D3B] text-[11px] font-semibold text-[#241E1A]"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#E06D3B]" />
+                  <span>
+                    {user.telegramLinked
+                      ? `${t.profile.telegramLinked}${user.telegramUsername ? ` (@${user.telegramUsername})` : ''}`
+                      : t.profile.openTelegramHub}
+                  </span>
+                </Link>
               </div>
             </div>
           </div>

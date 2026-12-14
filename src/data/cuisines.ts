@@ -1,4 +1,4 @@
-import type { CuisineInfo } from '../types';
+import type { CuisineInfo } from '../types/index.ts';
 
 export const CUISINES: CuisineInfo[] = [
   {

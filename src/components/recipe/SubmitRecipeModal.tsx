@@ -10,9 +10,14 @@ import type { CountrySlug, Difficulty, Ingredient, Recipe, RecipeStep } from '..
 interface SubmitRecipeModalProps {
   open: boolean;
   onClose: () => void;
+  source?: 'web' | 'telegram' | 'miniapp';
 }
 
-export const SubmitRecipeModal: React.FC<SubmitRecipeModalProps> = ({ open, onClose }) => {
+export const SubmitRecipeModal: React.FC<SubmitRecipeModalProps> = ({
+  open,
+  onClose,
+  source = 'web',
+}) => {
   const { submitUserRecipe } = useApp();
   const { user } = useAuth();
   const { localize, t } = useLanguage();
@@ -122,7 +127,7 @@ export const SubmitRecipeModal: React.FC<SubmitRecipeModalProps> = ({ open, onCl
       createdAt: new Date().toISOString(),
     };
 
-    await submitUserRecipe(newRecipe);
+    await submitUserRecipe(newRecipe, source);
     onClose();
   };
 

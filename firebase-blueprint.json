@@ -1,0 +1,453 @@
+{
+  "entities": {
+    "UserKitchenProfile": {
+      "title": "UserKitchenProfile",
+      "description": "Authenticated user kitchen preferences, bounded favorites list, and Telegram pairing status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "favoriteCuisine": {
+          "type": "string",
+          "enum": [
+            "italian",
+            "japanese",
+            "uzbek",
+            "french",
+            "korean",
+            "chinese",
+            "turkish",
+            "indian",
+            "mexican",
+            "georgian",
+            "arabic",
+            "american"
+          ]
+        },
+        "dietaryPreference": {
+          "type": "string",
+          "enum": ["none", "vegetarian", "vegan"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ru", "uz"]
+        },
+        "favorites": {
+          "type": "array",
+          "description": "Bounded list of up to 100 favorite recipe IDs."
+        },
+        "telegramChatId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "telegramUsername": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "telegramLinked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "fullName", "language", "favorites", "telegramLinked", "createdAt", "updatedAt"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "Individual grocery item synced between the web app, Mini App, and Telegram shopping list.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "aisle": {
+          "type": "string",
+          "enum": ["produce", "meat", "dairy", "pantry", "spices", "bakery", "beverages", "other"]
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "recipeTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "quantity", "unit", "aisle", "checked", "createdAt", "updatedAt"]
+    },
+    "MealPlanItem": {
+      "title": "MealPlanItem",
+      "description": "Scheduled recipe slot in the user's weekly meal planner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "day": {
+          "type": "string",
+          "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["breakfast", "lunch", "dinner", "snack"]
+        },
+        "recipeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "servings": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "day", "slot", "recipeId", "servings", "createdAt", "updatedAt"]
+    },
+    "CookingTimerItem": {
+      "title": "CookingTimerItem",
+      "description": "Active or completed step timer synchronized with Telegram notification reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "recipeTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "stepNumber": {
+          "type": "number"
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "endsAtMs": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "paused", "completed"]
+        },
+        "notifyTelegram": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "recipeSlug", "recipeTitle", "stepNumber", "durationSeconds", "endsAtMs", "status", "notifyTelegram", "createdAt", "updatedAt"]
+    },
+    "TelegramPairingCode": {
+      "title": "TelegramPairingCode",
+      "description": "Short-lived owner pairing code linking a web account to Telegram.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ru", "uz"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "linked"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "code", "language", "status", "createdAt", "updatedAt"]
+    },
+    "CommunityRecipe": {
+      "title": "CommunityRecipe",
+      "description": "User-submitted recipe created from the website, Mini App, or Telegram Bot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "title": {
+          "type": "object"
+        },
+        "description": {
+          "type": "object"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "italian",
+            "japanese",
+            "uzbek",
+            "french",
+            "korean",
+            "chinese",
+            "turkish",
+            "indian",
+            "mexican",
+            "georgian",
+            "arabic",
+            "american"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["first-courses", "main-courses", "salads", "desserts", "drinks"]
+        },
+        "isVegan": {
+          "type": "boolean"
+        },
+        "isVegetarian": {
+          "type": "boolean"
+        },
+        "prepTimeMinutes": {
+          "type": "number"
+        },
+        "cookTimeMinutes": {
+          "type": "number"
+        },
+        "totalTimeMinutes": {
+          "type": "number"
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"]
+        },
+        "servings": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "ingredients": {
+          "type": "array"
+        },
+        "steps": {
+          "type": "array"
+        },
+        "nutrition": {
+          "type": "object"
+        },
+        "tags": {
+          "type": "array"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "source": {
+          "type": "string",
+          "enum": ["web", "telegram", "miniapp"]
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "description",
+        "country",
+        "category",
+        "isVegan",
+        "isVegetarian",
+        "prepTimeMinutes",
+        "cookTimeMinutes",
+        "totalTimeMinutes",
+        "difficulty",
+        "servings",
+        "image",
+        "ingredients",
+        "steps",
+        "nutrition",
+        "tags",
+        "authorId",
+        "authorName",
+        "source",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecipeReview": {
+      "title": "RecipeReview",
+      "description": "Authenticated user review and rating for a recipe.",
+      "type": "object",
+      "properties": {
+        "recipeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recipeId", "userId", "userName", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserKitchenProfile" },
+      "description": "Private user profile, preferences, favorites, and Telegram connection state."
+    },
+    "/users/{userId}/shoppingItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "User shopping list items synced across Web, Mini App, and Telegram Bot."
+    },
+    "/users/{userId}/mealPlan/{entryId}": {
+      "schema": { "$ref": "#/entities/MealPlanItem" },
+      "description": "User weekly meal plan slots."
+    },
+    "/users/{userId}/timers/{timerId}": {
+      "schema": { "$ref": "#/entities/CookingTimerItem" },
+      "description": "User cooking step timers synced with Telegram reminders."
+    },
+    "/telegramPairingCodes/{code}": {
+      "schema": { "$ref": "#/entities/TelegramPairingCode" },
+      "description": "Short-lived pairing codes created by authenticated owners."
+    },
+    "/communityRecipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/CommunityRecipe" },
+      "description": "Community recipes submitted via Web, Mini App, or Telegram Bot."
+    },
+    "/recipeReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/RecipeReview" },
+      "description": "User reviews and ratings for recipes."
+    }
+  }
+}

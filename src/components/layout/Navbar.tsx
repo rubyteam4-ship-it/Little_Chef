@@ -9,6 +9,7 @@ import {
   Heart,
   Menu,
   Search,
+  Send,
   ShoppingBasket,
   User,
   X,
@@ -108,6 +109,9 @@ export const Navbar: React.FC = () => {
             </NavLink>
             <NavLink to="/tips" className={navLinkClass}>
               {t.nav.tips}
+            </NavLink>
+            <NavLink to="/telegram" className={navLinkClass}>
+              {t.nav.telegram}
             </NavLink>
             <NavLink to="/about" className={navLinkClass}>
               {t.nav.about}
@@ -251,6 +255,13 @@ export const Navbar: React.FC = () => {
             </Link>
             <Link to="/tips" onClick={() => setMobileOpen(false)} className="px-3 py-2.5 rounded-xl bg-[#F6F0E6] text-sm font-medium">
               {t.nav.tips}
+            </Link>
+            <Link to="/telegram" onClick={() => setMobileOpen(false)} className="px-3 py-2.5 rounded-xl bg-[#F6F0E6] text-sm font-medium inline-flex items-center gap-1.5">
+              <Send className="w-4 h-4 text-[#E06D3B]" />
+              {t.nav.telegram}
+            </Link>
+            <Link to="/miniapp" onClick={() => setMobileOpen(false)} className="px-3 py-2.5 rounded-xl bg-[#F6F0E6] text-sm font-medium">
+              {t.nav.miniApp}
             </Link>
             <Link to="/about" onClick={() => setMobileOpen(false)} className="px-3 py-2.5 rounded-xl bg-[#F6F0E6] text-sm font-medium">
               {t.nav.about}

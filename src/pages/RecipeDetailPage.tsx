@@ -33,6 +33,7 @@ export const RecipeDetailPage: React.FC = () => {
     toggleFavorite,
     addRecipeToShoppingList,
     setMealSlot,
+    startCookingTimer,
   } = useApp();
   const { localize, t } = useLanguage();
 
@@ -41,7 +42,11 @@ export const RecipeDetailPage: React.FC = () => {
   const [servings, setServings] = useState(recipe?.servings || 4);
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
-  const [timerTrigger, setTimerTrigger] = useState<{ minutes: number; nonce: number } | null>(null);
+  const [timerTrigger, setTimerTrigger] = useState<{
+    minutes: number;
+    stepNumber?: number;
+    nonce: number;
+  } | null>(null);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [planDay, setPlanDay] = useState<DayOfWeek>('monday');
   const [planSlot, setPlanSlot] = useState<MealSlot>('dinner');
@@ -333,7 +338,11 @@ export const RecipeDetailPage: React.FC = () => {
           </div>
 
           <NutritionPanel nutrition={recipe.nutrition} />
-          <CookingTimer externalMinutes={timerTrigger} />
+          <CookingTimer
+            externalMinutes={timerTrigger}
+            recipeSlug={recipe.slug}
+            recipeTitle={localize(recipe.title)}
+          />
         </div>
 
         {/* Right Main Column: Step-by-step & Cooking Photos */}
@@ -382,12 +391,20 @@ export const RecipeDetailPage: React.FC = () => {
                       {step.timerMinutes && (
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const mins = step.timerMinutes!;
                             setTimerTrigger({
-                              minutes: step.timerMinutes!,
+                              minutes: mins,
+                              stepNumber: step.stepNumber,
                               nonce: Date.now(),
-                            })
-                          }
+                            });
+                            void startCookingTimer(
+                              recipe.slug,
+                              localize(recipe.title),
+                              step.stepNumber,
+                              mins
+                            );
+                          }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FDFBF7] border border-[#E2D6C3] hover:border-[#E06D3B] text-xs font-semibold text-[#E06D3B] shrink-0 cursor-pointer"
                         >
                           <Timer className="w-3.5 h-3.5" />

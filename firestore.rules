@@ -1,0 +1,378 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPairingCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'ru', 'uz'];
+    }
+
+    function isValidCuisine(country) {
+      return country in [
+        'italian', 'japanese', 'uzbek', 'french', 'korean', 'chinese',
+        'turkish', 'indian', 'mexican', 'georgian', 'arabic', 'american'
+      ];
+    }
+
+    function isValidCategory(category) {
+      return category in ['first-courses', 'main-courses', 'salads', 'desserts', 'drinks'];
+    }
+
+    function isValidAisle(aisle) {
+      return aisle in ['produce', 'meat', 'dairy', 'pantry', 'spices', 'bakery', 'beverages', 'other'];
+    }
+
+    function isValidFavoritesList(favs) {
+      return favs is list && favs.size() <= 100 && (favs.size() == 0 || favs[0] is string);
+    }
+
+    // Entity Validators (Anti-Update-Gap)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'language', 'favorites',
+          'telegramLinked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'bio', 'favoriteCuisine',
+          'dietaryPreference', 'language', 'favorites',
+          'telegramChatId', 'telegramUsername', 'telegramLinked',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.fullName, 1, 120)
+        && (!('bio' in data) || isValidString(data.bio, 0, 600))
+        && (!('favoriteCuisine' in data) || isValidCuisine(data.favoriteCuisine))
+        && (!('dietaryPreference' in data) || data.dietaryPreference in ['none', 'vegetarian', 'vegan'])
+        && isValidLanguage(data.language)
+        && isValidFavoritesList(data.favorites)
+        && (!('telegramChatId' in data) || isValidString(data.telegramChatId, 0, 64))
+        && (!('telegramUsername' in data) || isValidString(data.telegramUsername, 0, 64))
+        && data.telegramLinked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'quantity', 'unit', 'aisle', 'checked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'quantity', 'unit', 'aisle', 'checked', 'recipeTitle', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 140)
+        && data.quantity is number
+        && data.quantity >= 0
+        && data.quantity <= 100000
+        && isValidString(data.unit, 1, 40)
+        && isValidAisle(data.aisle)
+        && data.checked is bool
+        && (!('recipeTitle' in data) || isValidString(data.recipeTitle, 0, 140))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMealPlanItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'day', 'slot', 'recipeId', 'servings', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'day', 'slot', 'recipeId', 'servings', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.day in ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+        && data.slot in ['breakfast', 'lunch', 'dinner', 'snack']
+        && isValidId(data.recipeId)
+        && data.servings is number
+        && data.servings >= 1
+        && data.servings <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCookingTimer(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'recipeSlug', 'recipeTitle', 'stepNumber',
+          'durationSeconds', 'endsAtMs', 'status', 'notifyTelegram', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'recipeSlug', 'recipeTitle', 'stepNumber',
+          'durationSeconds', 'endsAtMs', 'status', 'notifyTelegram', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidString(data.recipeSlug, 1, 160)
+        && isValidString(data.recipeTitle, 1, 160)
+        && data.stepNumber is number
+        && data.stepNumber >= 0
+        && data.stepNumber <= 100
+        && data.durationSeconds is number
+        && data.durationSeconds >= 1
+        && data.durationSeconds <= 86400
+        && data.endsAtMs is number
+        && data.status in ['running', 'paused', 'completed']
+        && data.notifyTelegram is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPairingDoc(data, code) {
+      return data.keys().hasAll(['ownerId', 'code', 'language', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'code', 'language', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.code == code
+        && isValidLanguage(data.language)
+        && data.status in ['pending', 'linked']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLocalizedMap(m, maxLen) {
+      return m is map
+        && m.keys().hasAll(['en', 'ru', 'uz'])
+        && m.keys().hasOnly(['en', 'ru', 'uz'])
+        && isValidString(m.en, 1, maxLen)
+        && isValidString(m.ru, 1, maxLen)
+        && isValidString(m.uz, 1, maxLen);
+    }
+
+    function isValidCommunityRecipe(data, recipeId) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'description', 'country', 'category',
+          'isVegan', 'isVegetarian', 'prepTimeMinutes', 'cookTimeMinutes',
+          'totalTimeMinutes', 'difficulty', 'servings', 'image',
+          'ingredients', 'steps', 'nutrition', 'tags',
+          'authorId', 'authorName', 'source', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'title', 'description', 'country', 'category',
+          'isVegan', 'isVegetarian', 'prepTimeMinutes', 'cookTimeMinutes',
+          'totalTimeMinutes', 'difficulty', 'servings', 'image',
+          'ingredients', 'steps', 'nutrition', 'tags',
+          'authorId', 'authorName', 'source', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.id == recipeId
+        && isValidId(data.id)
+        && isValidString(data.slug, 1, 160)
+        && isValidLocalizedMap(data.title, 160)
+        && isValidLocalizedMap(data.description, 1000)
+        && isValidCuisine(data.country)
+        && isValidCategory(data.category)
+        && data.isVegan is bool
+        && data.isVegetarian is bool
+        && data.prepTimeMinutes is number && data.prepTimeMinutes >= 0 && data.prepTimeMinutes <= 1440
+        && data.cookTimeMinutes is number && data.cookTimeMinutes >= 0 && data.cookTimeMinutes <= 1440
+        && data.totalTimeMinutes is number && data.totalTimeMinutes >= 1 && data.totalTimeMinutes <= 2880
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.servings is number && data.servings >= 1 && data.servings <= 32
+        && isValidString(data.image, 1, 400)
+        && data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 40 && data.ingredients[0] is map
+        && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 30 && data.steps[0] is map
+        && data.nutrition is map && data.nutrition.keys().hasAll(['calories', 'protein', 'fat', 'carbs'])
+        && data.tags is list && data.tags.size() <= 12 && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.authorId == request.auth.uid
+        && isValidString(data.authorName, 1, 120)
+        && data.source in ['web', 'telegram', 'miniapp']
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['recipeId', 'userId', 'userName', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['recipeId', 'userId', 'userName', 'rating', 'comment', 'createdAt'])
+        && isValidId(data.recipeId)
+        && data.userId == request.auth.uid
+        && isValidString(data.userName, 1, 120)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && isValidString(data.comment, 1, 800)
+        && data.createdAt is timestamp;
+    }
+
+    // Startup connection test sentinel doc
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Users & Private Kitchen Subcollections (PII Strictly Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'bio', 'favoriteCuisine', 'dietaryPreference', 'language', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['favorites', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['telegramChatId', 'telegramUsername', 'telegramLinked', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /shoppingItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId) && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidShoppingItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidShoppingItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'quantity', 'name', 'unit', 'aisle', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+
+      match /mealPlan/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId) && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidMealPlanItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidMealPlanItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['recipeId', 'servings', 'day', 'slot', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+
+      match /timers/{timerId} {
+        allow get: if isValidId(userId) && isValidId(timerId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId) && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(timerId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidCookingTimer(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(timerId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && existing().status != 'completed'
+          && isValidCookingTimer(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endsAtMs', 'notifyTelegram', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(timerId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+
+    // Telegram Pairing Codes (Owner-only)
+    match /telegramPairingCodes/{code} {
+      allow get: if isValidPairingCode(code) && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidPairingCode(code) && isVerifiedUser()
+        && isValidPairingDoc(incoming(), code)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidPairingCode(code) && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidPairingDoc(incoming(), code)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'language', 'updatedAt']);
+      allow delete: if isValidPairingCode(code) && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Community Recipes (Submitted via Web, Mini App, or Bot)
+    match /communityRecipes/{recipeId} {
+      allow get: if isValidId(recipeId) && existing().isPublished == true;
+      allow list: if resource.data.isPublished == true;
+      allow create: if isValidId(recipeId) && isVerifiedUser()
+        && isValidCommunityRecipe(incoming(), recipeId)
+        && incoming().isPublished == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recipeId) && isVerifiedUser()
+        && existing().authorId == request.auth.uid
+        && isValidCommunityRecipe(incoming(), recipeId)
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'ingredients', 'steps', 'nutrition',
+          'servings', 'prepTimeMinutes', 'cookTimeMinutes', 'totalTimeMinutes',
+          'difficulty', 'image', 'tags', 'updatedAt'
+        ]);
+      allow delete: if isValidId(recipeId) && isVerifiedUser()
+        && existing().authorId == request.auth.uid;
+    }
+
+    // Recipe Reviews
+    match /recipeReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && existing().rating >= 1 && existing().rating <= 5;
+      allow list: if resource.data.rating >= 1 && resource.data.rating <= 5;
+      allow create: if isValidId(reviewId) && isVerifiedUser()
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isVerifiedUser()
+        && existing().userId == request.auth.uid;
+    }
+  }
+}

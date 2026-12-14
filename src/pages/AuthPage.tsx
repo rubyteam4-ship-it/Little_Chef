@@ -5,8 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const AuthPage: React.FC = () => {
-  const { signIn, signUp, signInDemo } = useAuth();
-  const { t } = useLanguage();
+  const { signIn, signUp, signInDemo, signInWithGoogle } = useAuth();
+  const { language, t } = useLanguage();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -15,6 +15,18 @@ export const AuthPage: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setLoading(true);
+    const res = await signInWithGoogle(language);
+    setLoading(false);
+    if (res.error) {
+      setError(res.error);
+    } else {
+      navigate('/profile');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +63,21 @@ export const AuthPage: React.FC = () => {
           <p className="text-sm text-[#64584E]">
             {mode === 'login' ? t.auth.loginSubtitle : t.auth.registerSubtitle}
           </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full py-3 rounded-full bg-[#241E1A] hover:bg-[#3A312B] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <span>{t.auth.googleSignIn}</span>
+        </button>
+
+        <div className="flex items-center gap-3 text-xs text-[#64584E]">
+          <div className="h-px flex-1 bg-[#E2D6C3]" />
+          <span>{t.auth.orEmail}</span>
+          <div className="h-px flex-1 bg-[#E2D6C3]" />
         </div>
 
         <div className="rounded-2xl bg-[#EEF3EE] border border-[#5F7A61]/25 p-3.5 text-xs text-[#475E49]">

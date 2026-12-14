@@ -1,5 +1,6 @@
-import type { Recipe } from '../types';
-import { EXTRA_RECIPES } from './recipesExtra';
+import type { Recipe } from '../types/index.ts';
+import { CRITERIA_RECIPES } from './recipesCriteria.ts';
+import { EXTRA_RECIPES } from './recipesExtra.ts';
 
 const BASE_RECIPES: Recipe[] = [
   {
@@ -1483,4 +1484,4 @@ const BASE_RECIPES: Recipe[] = [
   },
 ];
 
-export const INITIAL_RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES];
+export const INITIAL_RECIPES: Recipe[] = [...BASE_RECIPES, ...EXTRA_RECIPES, ...CRITERIA_RECIPES];

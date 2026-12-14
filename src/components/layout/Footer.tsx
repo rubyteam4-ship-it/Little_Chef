@@ -99,6 +99,16 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/telegram" className="hover:text-[#E06D3B] transition-colors">
+                  {t.nav.telegram}
+                </Link>
+              </li>
+              <li>
+                <Link to="/miniapp" className="hover:text-[#E06D3B] transition-colors">
+                  {t.nav.miniApp}
+                </Link>
+              </li>
+              <li>
                 <Link to="/about" className="hover:text-[#E06D3B] transition-colors">
                   {t.nav.about}
                 </Link>
@@ -114,7 +124,7 @@ export const Footer: React.FC = () => {
 
         <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9E9183]">
           <p>{t.footer.rights}</p>
-          <p>React · TypeScript · Tailwind CSS · Supabase PostgreSQL</p>
+          <p>React · TypeScript · Tailwind CSS · Firebase · Telegram Bot API</p>
         </div>
       </div>
     </footer>

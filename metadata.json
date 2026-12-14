@@ -1,0 +1,8 @@
+{
+  "name": "Little_Chef",
+  "description": "International cooking platform with 12 world cuisines, smart ingredient matching, Telegram Bot & Mini App sync, meal planning, and cooking timers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

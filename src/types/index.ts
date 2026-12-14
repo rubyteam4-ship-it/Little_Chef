@@ -123,7 +123,48 @@ export interface UserProfile {
   bio: string;
   favoriteCuisine?: CountrySlug;
   dietaryPreference?: 'none' | 'vegetarian' | 'vegan';
+  telegramChatId?: string;
+  telegramUsername?: string;
+  telegramLinked?: boolean;
   createdAt: string;
+}
+
+export interface ActiveCookingTimer {
+  id: string;
+  recipeSlug: string;
+  recipeTitle: string;
+  stepNumber: number;
+  durationSeconds: number;
+  endsAtMs: number;
+  status: 'running' | 'paused' | 'completed';
+  notifyTelegram: boolean;
+}
+
+export interface FridgeMatchEntry {
+  recipe: Recipe;
+  matchPercent: number;
+  matchedIngredients: string[];
+  missingIngredients: {
+    name: string;
+    quantity: number;
+    unit: string;
+    aisle: Ingredient['aisle'];
+  }[];
+}
+
+export interface FridgeMatchResult {
+  chefSummary: string;
+  substitutionTip: string;
+  usedGemini: boolean;
+  matches: FridgeMatchEntry[];
+}
+
+export interface TelegramBotStatus {
+  botConfigured: boolean;
+  botUsername: string;
+  appUrl: string;
+  activeTimersCount: number;
+  communityRecipesCount: number;
 }
 
 export interface CuisineInfo {

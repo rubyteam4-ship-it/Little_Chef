@@ -1,4 +1,4 @@
-import type { Recipe } from '../types';
+import type { Recipe } from '../types/index.ts';
 
 export const EXTRA_RECIPES: Recipe[] = [
   // ITALIAN (2 more)
