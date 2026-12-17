@@ -44,6 +44,7 @@ async function verifyBearerUser(req: express.Request): Promise<{ uid: string; em
 
 async function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -254,7 +255,11 @@ async function createApp() {
     res.json({ ok: true });
   });
 
-  const isProd = process.env.NODE_ENV === 'production';
+  const isRailway = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID);
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (isRailway && fs.existsSync(path.join(distDir, 'index.html')));
   if (!isProd) {
     const { createServer } = await import('vite');
     const vite = await createServer({
@@ -278,7 +283,6 @@ async function createApp() {
       }
     });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.use((_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

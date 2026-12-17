@@ -99,7 +99,17 @@ export async function ensureBotUsernameLoaded(): Promise<string> {
 }
 
 export function getPublicAppUrl(): string {
-  return (process.env.APP_URL?.trim() || '').replace(/\/$/, '');
+  const explicit = process.env.APP_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, '');
+
+  const railwayDomain =
+    process.env.RAILWAY_PUBLIC_DOMAIN?.trim() || process.env.RAILWAY_STATIC_URL?.trim();
+  if (railwayDomain) {
+    const clean = railwayDomain.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    return clean ? `https://${clean}` : '';
+  }
+
+  return '';
 }
 
 const TELEGRAM_SECRET_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
@@ -140,7 +150,10 @@ export function verifyWebhookSecretHeader(headerValue: string | string[] | undef
 
 export function isWebhookModeEnabled(): boolean {
   const flag = process.env.TELEGRAM_USE_WEBHOOK?.trim().toLowerCase();
-  return flag === 'true' || flag === '1';
+  if (flag === 'true' || flag === '1') return true;
+  if (flag === 'false' || flag === '0') return false;
+  // Auto-enable webhook on Railway once a public HTTPS domain is generated
+  return Boolean(process.env.RAILWAY_PUBLIC_DOMAIN?.trim()) && getPublicAppUrl().startsWith('https://');
 }
 
 export async function registerTelegramWebhook(
