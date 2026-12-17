@@ -11,6 +11,7 @@ import type {
 
 export interface TelegramWebAppHandle {
   initData?: string;
+  platform?: string;
   initDataUnsafe?: {
     user?: {
       id: number;
@@ -24,10 +25,33 @@ export interface TelegramWebAppHandle {
   colorScheme?: 'light' | 'dark';
   ready?: () => void;
   expand?: () => void;
+  openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
   HapticFeedback?: {
     impactOccurred?: (style: 'light' | 'medium' | 'heavy') => void;
     notificationOccurred?: (type: 'success' | 'warning' | 'error') => void;
   };
+}
+
+const TG_SESSION_STORAGE_KEY = 'littlechef_tg_session_token';
+
+export function getStoredTelegramSessionToken(): string | null {
+  try {
+    return window.localStorage.getItem(TG_SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredTelegramSessionToken(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(TG_SESSION_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TG_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions inside sandboxed WebViews
+  }
 }
 
 export function getTelegramWebApp(): TelegramWebAppHandle | null {
@@ -36,8 +60,25 @@ export function getTelegramWebApp(): TelegramWebAppHandle | null {
   return tg;
 }
 
+export function isEmbeddedWebView(): boolean {
+  if (getTelegramWebApp()) return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  return /TelegramWebview|WebView|; wv\)|FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(ua);
+}
+
+export function openInExternalBrowser(url?: string): boolean {
+  const target = url || window.location.href;
+  const tg = getTelegramWebApp();
+  if (tg?.openLink) {
+    tg.openLink(target, { try_instant_view: false });
+    return true;
+  }
+  return false;
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  const firebaseToken = await auth.currentUser?.getIdToken().catch(() => null);
+  const token = firebaseToken || getStoredTelegramSessionToken();
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -116,14 +157,60 @@ export async function pushKitchenSyncToServer(payload: {
   return res.json();
 }
 
-export async function verifyTelegramMiniAppSession(initData: string) {
+export interface VerifyTelegramSessionResponse {
+  valid: boolean;
+  uid?: string;
+  sessionToken?: string;
+  linkedProfile?: {
+    id: string;
+    email: string;
+    fullName: string;
+    telegramChatId: string;
+    telegramUsername: string;
+    telegramLinked: boolean;
+  };
+  user?: {
+    id: number;
+    first_name?: string;
+    last_name?: string;
+    username?: string;
+    language_code?: string;
+  };
+  error?: string;
+}
+
+export async function verifyTelegramMiniAppSession(
+  initData: string
+): Promise<VerifyTelegramSessionResponse | null> {
+  try {
+    const headers = await getAuthHeaders();
+    const res = await fetch('/api/telegram/verify-webapp', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ initData }),
+    });
+    const data = (await res.json()) as VerifyTelegramSessionResponse;
+    if (!res.ok || !data?.valid) {
+      return null;
+    }
+    if (data.sessionToken) {
+      setStoredTelegramSessionToken(data.sessionToken);
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function publishCommunityRecipeViaServer(recipe: Recipe): Promise<boolean> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/telegram/verify-webapp', {
+  if (!headers.Authorization) return false;
+  const res = await fetch('/api/telegram/community-recipe', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ initData }),
+    body: JSON.stringify({ recipe }),
   });
-  return res.json();
+  return res.ok;
 }
 
 export async function triggerServerCookingTimer(payload: {

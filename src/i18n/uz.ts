@@ -260,6 +260,12 @@ export const uz: Translations = {
     demoQuickLogin: 'Demo Oshpaz sifatida kirish',
     googleSignIn: 'Google orqali kirish',
     orEmail: 'yoki email orqali',
+    telegramQuickSignIn: 'Telegram orqali kirish',
+    openExternalForGoogle: 'Google kirishni brauzerda ochish',
+    webviewGoogleHint:
+      'Google Telegram ichki brauzerida kirishni bloklaydi (403 xatosi). Shu yerda «Telegram orqali kirish» tugmasini bosing yoki sahifani Chrome/Safari’da oching.',
+    google403Hint:
+      'Google 403 xatosi: Telegram ichidan ochilgan bo‘lsa Chrome/Safari’da oching; oddiy brauzerda bo‘lsa Google OAuth Consent Screen’ni Production’ga chiqaring va domenni Firebase Authorized Domains’ga qo‘shing.',
   },
   profile: {
     title: 'Oshpaz profili',

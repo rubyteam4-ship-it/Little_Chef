@@ -39,7 +39,8 @@ export const CookingTimer: React.FC<CookingTimerProps> = ({
 }) => {
   const { t } = useLanguage();
   const { activeTimers, startCookingTimer, cancelCookingTimer } = useApp();
-  const { isFirebaseUser } = useAuth();
+  const { isFirebaseUser, isTelegramUser } = useAuth();
+  const hasSyncSession = isFirebaseUser || isTelegramUser;
 
   const [secondsLeft, setSecondsLeft] = useState(10 * 60);
   const [initialSeconds, setInitialSeconds] = useState(10 * 60);
@@ -181,7 +182,7 @@ export const CookingTimer: React.FC<CookingTimerProps> = ({
         type="button"
         onClick={handleSyncToTelegram}
         className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] rounded-xl bg-[#5F7A61] hover:bg-[#475E49] text-white text-xs font-semibold transition-colors cursor-pointer"
-        title={isFirebaseUser ? t.recipe.notifyTelegramTimer : t.telegram.signInRequired}
+        title={hasSyncSession ? t.recipe.notifyTelegramTimer : t.telegram.signInRequired}
       >
         <Send className="w-3.5 h-3.5" />
         <span>{t.recipe.notifyTelegramTimer}</span>

@@ -156,6 +156,56 @@ export function isWebhookModeEnabled(): boolean {
   return Boolean(process.env.RAILWAY_PUBLIC_DOMAIN?.trim()) && getPublicAppUrl().startsWith('https://');
 }
 
+export interface TelegramMiniAppTokenPayload {
+  uid: string;
+  chatId: number;
+  username?: string;
+  fullName?: string;
+  language: Language;
+  exp: number;
+}
+
+export function createTelegramMiniAppToken(
+  payload: Omit<TelegramMiniAppTokenPayload, 'exp'>
+): string {
+  const full: TelegramMiniAppTokenPayload = {
+    ...payload,
+    exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+  };
+  const body = Buffer.from(JSON.stringify(full), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getWebhookSecret())
+    .update(`miniapp:${body}`)
+    .digest('base64url');
+  return `tg.${body}.${sig}`;
+}
+
+export function verifyTelegramMiniAppToken(token: string): TelegramMiniAppTokenPayload | null {
+  if (!token.startsWith('tg.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, body, sig] = parts;
+  if (!body || !sig) return null;
+
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getWebhookSecret())
+      .update(`miniapp:${body}`)
+      .digest('base64url');
+    const a = crypto.createHash('sha256').update(sig).digest();
+    const b = crypto.createHash('sha256').update(expectedSig).digest();
+    if (!crypto.timingSafeEqual(a, b)) return null;
+
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as TelegramMiniAppTokenPayload;
+    if (!parsed?.uid || !parsed?.chatId || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export async function registerTelegramWebhook(
   customBaseUrl?: string
 ): Promise<{ ok: boolean; webhookUrl?: string; error?: string }> {

@@ -258,6 +258,12 @@ export const en = {
     demoQuickLogin: 'Try Demo Chef Account',
     googleSignIn: 'Continue with Google',
     orEmail: 'or with email',
+    telegramQuickSignIn: 'Continue with Telegram',
+    openExternalForGoogle: 'Open Google Sign-In in Browser',
+    webviewGoogleHint:
+      'Google blocks login inside Telegram’s built-in browser (Error 403). Use "Continue with Telegram" right here or open this page in Chrome/Safari.',
+    google403Hint:
+      'Google returned 403: if opening from Telegram/Instagram, open in Safari/Chrome; if in a regular browser, publish the Google OAuth consent screen to Production and check Authorized Domains.',
   },
   profile: {
     title: 'Chef Profile',

@@ -260,6 +260,12 @@ export const ru: Translations = {
     demoQuickLogin: 'Быстрый вход (Демо-Шеф)',
     googleSignIn: 'Войти через Google',
     orEmail: 'или по email',
+    telegramQuickSignIn: 'Войти через Telegram',
+    openExternalForGoogle: 'Открыть Google-вход в браузере',
+    webviewGoogleHint:
+      'Google блокирует вход внутри встроенного браузера Telegram (ошибка 403). Нажмите «Войти через Telegram» или откройте страницу в Chrome/Safari.',
+    google403Hint:
+      'Ошибка 403 от Google: если вы открыли ссылку внутри Telegram, откройте её в обычном браузере; если в обычном браузере — опубликуйте OAuth Consent Screen в Production и добавьте домен в Firebase Authorized Domains.',
   },
   profile: {
     title: 'Профиль шефа',

@@ -44,7 +44,8 @@ export const MiniAppPage: React.FC = () => {
     refreshTelegramSync,
     notify,
   } = useApp();
-  const { user, isFirebaseUser } = useAuth();
+  const { user, isFirebaseUser, isTelegramUser, signInWithTelegramMiniApp } = useAuth();
+  const hasSyncSession = isFirebaseUser || isTelegramUser;
   const { language, setLanguage, localize, t } = useLanguage();
 
   const initialTab = (searchParams.get('tab') as MiniAppTab) || 'recipes';
@@ -188,7 +189,7 @@ export const MiniAppPage: React.FC = () => {
             ))}
           </div>
 
-          {isFirebaseUser && (
+          {hasSyncSession && (
             <button
               type="button"
               onClick={async () => {
@@ -347,12 +348,20 @@ export const MiniAppPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (user) {
                         setSubmitOpen(true);
-                      } else {
-                        notify(t.telegram.signInRequired, 'info');
+                        return;
                       }
+                      const tg = getTelegramWebApp();
+                      if (tg?.initData) {
+                        const res = await signInWithTelegramMiniApp();
+                        if (!res.error) {
+                          setSubmitOpen(true);
+                          return;
+                        }
+                      }
+                      notify(t.telegram.signInRequired, 'info');
                     }}
                     className="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-2xl bg-[#E06D3B] text-white text-xs font-semibold cursor-pointer shrink-0"
                   >

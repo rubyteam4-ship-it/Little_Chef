@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { dataService } from '../lib/dataService';
 import {
@@ -8,14 +8,21 @@ import {
   testConnection,
 } from '../lib/firebase';
 import { ensureUserProfileDoc, updateUserProfileFields } from '../lib/firestoreKitchen';
+import {
+  getTelegramWebApp,
+  setStoredTelegramSessionToken,
+  verifyTelegramMiniAppSession,
+} from '../lib/telegramApi';
 import type { Language, UserProfile } from '../types';
 
 interface AuthContextValue {
   user: UserProfile | null;
   authReady: boolean;
   isFirebaseUser: boolean;
+  isTelegramUser: boolean;
   loading: boolean;
   signInWithGoogle: (language?: Language) => Promise<{ error?: string }>;
+  signInWithTelegramMiniApp: () => Promise<{ error?: string }>;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error?: string }>;
   signInDemo: () => Promise<void>;
@@ -30,10 +37,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(() => dataService.getCurrentUser());
   const [authReady, setAuthReady] = useState(false);
   const [isFirebaseUser, setIsFirebaseUser] = useState(false);
+  const [isTelegramUser, setIsTelegramUser] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  const signInWithTelegramMiniApp = useCallback(async (): Promise<{ error?: string }> => {
+    const tg = getTelegramWebApp();
+    if (!tg?.initData) {
+      return { error: 'Telegram Mini App initData is not available outside Telegram.' };
+    }
+    const verified = await verifyTelegramMiniAppSession(tg.initData);
+    if (!verified?.valid || !verified.linkedProfile) {
+      return { error: verified?.error || 'Could not verify Telegram Mini App session.' };
+    }
+    const lp = verified.linkedProfile;
+    const tgProfile: UserProfile = {
+      id: lp.id,
+      email: lp.email,
+      fullName: lp.fullName,
+      bio: '',
+      createdAt: new Date().toISOString(),
+      telegramChatId: lp.telegramChatId,
+      telegramUsername: lp.telegramUsername,
+      telegramLinked: true,
+    };
+    setUser(tgProfile);
+    setIsTelegramUser(true);
+    return {};
+  }, []);
 
   useEffect(() => {
     void testConnection();
+    const tg = getTelegramWebApp();
+    tg?.ready?.();
+    tg?.expand?.();
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
         try {
@@ -43,8 +80,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             fbUser.displayName || fbUser.email?.split('@')[0] || 'Little Chef',
             'ru'
           );
+          if (tg?.initData) {
+            const tgLink = await verifyTelegramMiniAppSession(tg.initData).catch(() => null);
+            if (tgLink?.linkedProfile) {
+              profile.telegramLinked = true;
+              profile.telegramChatId = tgLink.linkedProfile.telegramChatId;
+              profile.telegramUsername = tgLink.linkedProfile.telegramUsername;
+            }
+          }
           setUser(profile);
           setIsFirebaseUser(true);
+          setIsTelegramUser(Boolean(tg?.initData));
         } catch {
           setUser({
             id: fbUser.uid,
@@ -57,14 +103,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else {
         setIsFirebaseUser(false);
-        setUser(dataService.getCurrentUser());
+        if (tg?.initData) {
+          const tgAuth = await signInWithTelegramMiniApp().catch(() => ({ error: 'failed' }));
+          if (tgAuth.error) {
+            setIsTelegramUser(false);
+            setUser(dataService.getCurrentUser());
+          }
+        } else {
+          setIsTelegramUser(false);
+          setUser(dataService.getCurrentUser());
+        }
       }
       setAuthReady(true);
       setLoading(false);
     });
 
     return unsubscribe;
-  }, []);
+  }, [signInWithTelegramMiniApp]);
 
   const signInWithGoogle = async (language: Language = 'ru') => {
     try {
@@ -78,6 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
       setUser(profile);
       setIsFirebaseUser(true);
+      setIsTelegramUser(false);
       return {};
     } catch (error) {
       return {
@@ -89,7 +145,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = async (email: string, password: string) => {
     const res = await dataService.signIn(email, password);
     if (res.user) {
+      setStoredTelegramSessionToken(null);
       setIsFirebaseUser(false);
+      setIsTelegramUser(false);
       setUser(res.user);
     }
     return { error: res.error };
@@ -98,7 +156,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signUp = async (email: string, password: string, fullName: string) => {
     const res = await dataService.signUp(email, password, fullName);
     if (res.user) {
+      setStoredTelegramSessionToken(null);
       setIsFirebaseUser(false);
+      setIsTelegramUser(false);
       setUser(res.user);
     }
     return { error: res.error };
@@ -106,7 +166,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInDemo = async () => {
     const demo = await dataService.signInDemoChef();
+    setStoredTelegramSessionToken(null);
     setIsFirebaseUser(false);
+    setIsTelegramUser(false);
     setUser(demo);
   };
 
@@ -116,18 +178,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(updated);
       return;
     }
+    if (isTelegramUser) {
+      setUser(updated);
+      return;
+    }
     const saved = await dataService.updateProfile(updated);
     setUser(saved);
   };
 
-  const patchLocalUser = (patch: Partial<UserProfile>) => {
+  const patchLocalUser = useCallback((patch: Partial<UserProfile>) => {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev));
-  };
+  }, []);
 
   const signOut = async () => {
     await signOutFirebase().catch(() => {});
     await dataService.signOut();
+    setStoredTelegramSessionToken(null);
     setIsFirebaseUser(false);
+    setIsTelegramUser(false);
     setUser(null);
   };
 
@@ -137,8 +205,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         authReady,
         isFirebaseUser,
+        isTelegramUser,
         loading,
         signInWithGoogle,
+        signInWithTelegramMiniApp,
         signIn,
         signUp,
         signInDemo,

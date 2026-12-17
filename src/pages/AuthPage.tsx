@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChefHat, Sparkles } from 'lucide-react';
+import { ChefHat, ExternalLink, Send, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { getTelegramWebApp, isEmbeddedWebView, openInExternalBrowser } from '../lib/telegramApi';
 
 export const AuthPage: React.FC = () => {
-  const { signIn, signUp, signInDemo, signInWithGoogle } = useAuth();
+  const { signIn, signUp, signInDemo, signInWithGoogle, signInWithTelegramMiniApp } = useAuth();
   const { language, t } = useLanguage();
   const navigate = useNavigate();
 
@@ -16,13 +17,46 @@ export const AuthPage: React.FC = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const tgWebApp = getTelegramWebApp();
+  const hasTelegramInitData = Boolean(tgWebApp?.initData);
+  const inWebView = isEmbeddedWebView();
+  const externalAuthUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth` : '/auth';
+
+  const handleTelegramSignIn = async () => {
+    setError('');
+    setLoading(true);
+    const res = await signInWithTelegramMiniApp();
+    setLoading(false);
+    if (res.error) {
+      setError(res.error);
+    } else {
+      navigate(hasTelegramInitData ? '/miniapp' : '/profile');
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setError('');
+    if (inWebView) {
+      openInExternalBrowser(externalAuthUrl);
+      setError(t.auth.webviewGoogleHint);
+      return;
+    }
+
     setLoading(true);
     const res = await signInWithGoogle(language);
     setLoading(false);
     if (res.error) {
-      setError(res.error);
+      const lower = res.error.toLowerCase();
+      if (
+        lower.includes('403') ||
+        lower.includes('disallowed_useragent') ||
+        lower.includes('access_denied') ||
+        lower.includes('unauthorized-domain')
+      ) {
+        setError(`${t.auth.google403Hint} (${res.error})`);
+      } else {
+        setError(res.error);
+      }
     } else {
       navigate('/profile');
     }
@@ -65,14 +99,52 @@ export const AuthPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          className="w-full py-3 rounded-full bg-[#241E1A] hover:bg-[#3A312B] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-        >
-          <span>{t.auth.googleSignIn}</span>
-        </button>
+        {hasTelegramInitData && (
+          <button
+            type="button"
+            onClick={handleTelegramSignIn}
+            disabled={loading}
+            className="w-full py-3 rounded-full bg-[#E06D3B] hover:bg-[#C85A28] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>{t.auth.telegramQuickSignIn}</span>
+          </button>
+        )}
+
+        {inWebView ? (
+          <div className="rounded-2xl bg-[#F6F0E6] border border-[#E2D6C3] p-4 space-y-3">
+            <p className="text-xs text-[#64584E] leading-relaxed">{t.auth.webviewGoogleHint}</p>
+            {tgWebApp?.openLink ? (
+              <button
+                type="button"
+                onClick={() => openInExternalBrowser(externalAuthUrl)}
+                className="w-full py-2.5 rounded-full bg-[#241E1A] hover:bg-[#3A312B] text-white font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{t.auth.openExternalForGoogle}</span>
+              </button>
+            ) : (
+              <a
+                href={externalAuthUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 rounded-full bg-[#241E1A] hover:bg-[#3A312B] text-white font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{t.auth.openExternalForGoogle}</span>
+              </a>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="w-full py-3 rounded-full bg-[#241E1A] hover:bg-[#3A312B] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <span>{t.auth.googleSignIn}</span>
+          </button>
+        )}
 
         <div className="flex items-center gap-3 text-xs text-[#64584E]">
           <div className="h-px flex-1 bg-[#E2D6C3]" />

@@ -16,10 +16,9 @@ import {
 import { scaleQuantity } from '../lib/scaling';
 import {
   fetchTelegramBotStatus,
-  getTelegramWebApp,
+  publishCommunityRecipeViaServer,
   pushKitchenSyncToServer,
   triggerServerCookingTimer,
-  verifyTelegramMiniAppSession,
 } from '../lib/telegramApi';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
@@ -81,7 +80,8 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, authReady, isFirebaseUser, patchLocalUser } = useAuth();
+  const { user, authReady, isFirebaseUser, isTelegramUser, patchLocalUser } = useAuth();
+  const hasServerSession = isFirebaseUser || isTelegramUser;
   const { language, localize, t } = useLanguage();
 
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -157,16 +157,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Telegram WebApp SDK handshake (Mini App)
-  useEffect(() => {
-    const tg = getTelegramWebApp();
-    if (!tg) return;
-    tg.ready?.();
-    tg.expand?.();
-    if (tg.initData && authReady && isFirebaseUser) {
-      void verifyTelegramMiniAppSession(tg.initData);
-    }
-  }, [authReady, isFirebaseUser]);
+  // Telegram Mini App handshake is coordinated inside AuthContext on startup
 
   // Real-time Firestore subscriptions for authenticated Firebase user
   useEffect(() => {
@@ -215,7 +206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [authReady, isFirebaseUser, user?.id, patchLocalUser]);
 
   const refreshTelegramSync = useCallback(async () => {
-    if (!isFirebaseUser || !user?.id) return;
+    if (!hasServerSession || !user?.id) return;
     const result = await pushKitchenSyncToServer({
       language,
       shoppingList: shoppingRef.current,
@@ -225,12 +216,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!result) return;
 
     if (result.linked && !user.telegramLinked) {
-      await updateUserTelegramLink(
-        user.id,
-        true,
-        result.telegramChatId || '',
-        result.telegramUsername || ''
-      ).catch(() => {});
+      if (isFirebaseUser) {
+        await updateUserTelegramLink(
+          user.id,
+          true,
+          result.telegramChatId || '',
+          result.telegramUsername || ''
+        ).catch(() => {});
+      }
       patchLocalUser({
         telegramLinked: true,
         telegramChatId: result.telegramChatId || '',
@@ -268,24 +261,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (act.type === 'add_community_recipe' && act.recipe) {
           const rec = act.recipe;
           setRecipes((prev) => (prev.some((r) => r.id === rec.id) ? prev : [rec, ...prev]));
-          await createCommunityRecipeInFirestore(rec, 'telegram').catch(() => {});
+          if (isFirebaseUser) {
+            await createCommunityRecipeInFirestore(rec, 'telegram').catch(() => {});
+          }
         }
       }
       if (shopDirty) {
         setShoppingList(updatedShop);
-        await syncShoppingListToFirestore(user.id, updatedShop).catch(() => {});
+        if (isFirebaseUser) {
+          await syncShoppingListToFirestore(user.id, updatedShop).catch(() => {});
+        } else {
+          await dataService.saveShoppingList(updatedShop, user.id);
+        }
       }
     }
-  }, [isFirebaseUser, user?.id, user?.telegramLinked, language, patchLocalUser]);
+  }, [hasServerSession, isFirebaseUser, user?.id, user?.telegramLinked, language, patchLocalUser]);
 
   // Debounced Telegram server bridge sync when kitchen lists change
   useEffect(() => {
-    if (!authReady || !isFirebaseUser || !user?.id) return;
+    if (!authReady || !hasServerSession || !user?.id) return;
     const timer = window.setTimeout(() => {
       void refreshTelegramSync();
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [authReady, isFirebaseUser, user?.id, shoppingList, mealPlan, favorites, refreshTelegramSync]);
+  }, [authReady, hasServerSession, user?.id, shoppingList, mealPlan, favorites, refreshTelegramSync]);
 
   // Deterministic Recipe of the Day
   const dailyRecipe = useMemo(() => {
@@ -542,6 +541,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isFirebaseUser) {
       await createCommunityRecipeInFirestore(saved, source).catch(() => {});
     }
+    if (hasServerSession) {
+      await publishCommunityRecipeViaServer(saved).catch(() => false);
+    }
     setRecipes((prev) => [saved, ...prev]);
     notify('Recipe published to Little_Chef!', 'success');
   };
@@ -567,6 +569,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (isFirebaseUser && user?.id) {
       void saveCookingTimerToFirestore(user.id, timer).catch(() => {});
+    }
+    if (hasServerSession && user?.id) {
       const res = await triggerServerCookingTimer({
         id: timer.id,
         recipeSlug,
@@ -588,6 +592,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveTimers((prev) => prev.filter((item) => item.id !== id));
     if (isFirebaseUser && user?.id) {
       void deleteCookingTimerFromFirestore(user.id, id).catch(() => {});
+    }
+    if (hasServerSession && user?.id) {
       void triggerServerCookingTimer({
         id,
         recipeSlug: 'cancel',

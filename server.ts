@@ -7,6 +7,7 @@ import firebaseConfig from './firebase-applet-config.json' with { type: 'json' }
 import { matchFridgeRecipes } from './server/fridgeMatcher.ts';
 import { stateStore } from './server/stateStore.ts';
 import {
+  createTelegramMiniAppToken,
   ensureBotUsernameLoaded,
   getBotToken,
   getBotUsername,
@@ -17,11 +18,12 @@ import {
   registerTelegramWebhook,
   sendTelegramMessage,
   startTelegramBotLoop,
+  verifyTelegramMiniAppToken,
   verifyTelegramWebAppInitData,
   verifyWebhookSecretHeader,
   type TelegramUpdate,
 } from './server/telegramBot.ts';
-import type { Language, MealPlanEntry, ShoppingListItem } from './src/types/index.ts';
+import type { Language, MealPlanEntry, Recipe, ShoppingListItem } from './src/types/index.ts';
 
 // Initialize firebase-admin ONLY for verifyIdToken (needs no IAM per Firebase integration guidelines)
 const adminApp = getApps().length
@@ -34,6 +36,16 @@ async function verifyBearerUser(req: express.Request): Promise<{ uid: string; em
   if (!header || !header.startsWith('Bearer ')) return null;
   const token = header.slice('Bearer '.length).trim();
   if (!token) return null;
+
+  if (token.startsWith('tg.')) {
+    const tgPayload = verifyTelegramMiniAppToken(token);
+    if (!tgPayload) return null;
+    return {
+      uid: tgPayload.uid,
+      email: tgPayload.username ? `${tgPayload.username}@telegram.littlechef` : `${tgPayload.chatId}@telegram.littlechef`,
+    };
+  }
+
   try {
     const decoded = await adminAuth.verifyIdToken(token);
     return { uid: decoded.uid, email: decoded.email };
@@ -73,23 +85,72 @@ async function createApp() {
     }
 
     const authUser = await verifyBearerUser(req);
-    if (authUser) {
-      const lang: Language = verified.user.language_code?.startsWith('uz')
-        ? 'uz'
-        : verified.user.language_code?.startsWith('en')
-          ? 'en'
-          : 'ru';
-      stateStore.linkDirectTelegramUser(
-        authUser.uid,
-        verified.user.id,
-        verified.user.username,
-        lang,
-        authUser.email,
-        [verified.user.first_name, verified.user.last_name].filter(Boolean).join(' ')
-      );
-    }
+    const existingLink = stateStore.getLinkByChatId(verified.user.id);
+    const lang: Language = verified.user.language_code?.startsWith('uz')
+      ? 'uz'
+      : verified.user.language_code?.startsWith('en')
+        ? 'en'
+        : 'ru';
+    const fullName =
+      [verified.user.first_name, verified.user.last_name].filter(Boolean).join(' ') ||
+      verified.user.username ||
+      'Telegram Chef';
+    const targetUid = authUser?.uid || existingLink?.uid || `tg-${verified.user.id}`;
+    const targetEmail =
+      authUser?.email ||
+      existingLink?.email ||
+      (verified.user.username
+        ? `${verified.user.username}@telegram.littlechef`
+        : `${verified.user.id}@telegram.littlechef`);
 
-    res.json(verified);
+    stateStore.linkDirectTelegramUser(
+      targetUid,
+      verified.user.id,
+      verified.user.username,
+      lang,
+      targetEmail,
+      fullName
+    );
+
+    const sessionToken = createTelegramMiniAppToken({
+      uid: targetUid,
+      chatId: verified.user.id,
+      username: verified.user.username,
+      fullName,
+      language: lang,
+    });
+
+    res.json({
+      ...verified,
+      uid: targetUid,
+      sessionToken,
+      linkedProfile: {
+        id: targetUid,
+        email: targetEmail,
+        fullName,
+        telegramChatId: String(verified.user.id),
+        telegramUsername: verified.user.username || '',
+        telegramLinked: true,
+      },
+    });
+  });
+
+  app.post('/api/telegram/community-recipe', async (req, res) => {
+    const authUser = await verifyBearerUser(req);
+    if (!authUser) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const body = (req.body || {}) as { recipe?: Recipe };
+    if (!body.recipe || !body.recipe.id || !body.recipe.title?.en) {
+      res.status(400).json({ error: 'Invalid recipe payload' });
+      return;
+    }
+    stateStore.addCommunityRecipe({
+      ...body.recipe,
+      authorId: authUser.uid,
+    });
+    res.json({ ok: true });
   });
 
   app.post('/api/telegram/pairing-code', async (req, res) => {
