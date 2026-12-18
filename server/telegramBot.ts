@@ -98,6 +98,11 @@ export async function ensureBotUsernameLoaded(): Promise<string> {
   return meLookupPromise;
 }
 
+export function isPrivatePreviewUrl(url: string): boolean {
+  if (!url) return true;
+  return /^https?:\/\/(ais-(dev|pre)-[^/]+|localhost|127\.0\.0\.1)(:\d+)?/i.test(url.trim());
+}
+
 export function getPublicAppUrl(): string {
   const explicit = process.env.APP_URL?.trim();
   if (explicit) return explicit.replace(/\/$/, '');
@@ -247,13 +252,18 @@ export function verifyTelegramWebAppInitData(
     if (!hash) return { valid: false };
     params.delete('hash');
 
-    const entries = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b));
+    const entries = Array.from(params.entries()).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     const dataCheckString = entries.map(([k, v]) => `${k}=${v}`).join('\n');
 
     const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
     const expectedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
 
-    const valid = crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(expectedHash, 'hex'));
+    const providedBuf = Buffer.from(hash, 'hex');
+    const expectedBuf = Buffer.from(expectedHash, 'hex');
+    if (providedBuf.length === 0 || providedBuf.length !== expectedBuf.length) {
+      return { valid: false };
+    }
+    const valid = crypto.timingSafeEqual(providedBuf, expectedBuf);
     if (!valid) return { valid: false };
 
     const userRaw = params.get('user');
@@ -342,7 +352,7 @@ function resolveLang(chatId: number, user?: TelegramUser): Language {
 
 function buildRecipeLinkButton(slug: string, label: string): InlineButton | null {
   const appUrl = getPublicAppUrl();
-  if (!appUrl.startsWith('https://')) return null;
+  if (!appUrl.startsWith('https://') || isPrivatePreviewUrl(appUrl)) return null;
   return {
     text: label,
     web_app: { url: `${appUrl}/miniapp?recipe=${encodeURIComponent(slug)}` },
@@ -351,7 +361,7 @@ function buildRecipeLinkButton(slug: string, label: string): InlineButton | null
 
 function buildMiniAppButton(path: string, label: string): InlineButton | null {
   const appUrl = getPublicAppUrl();
-  if (!appUrl.startsWith('https://')) return null;
+  if (!appUrl.startsWith('https://') || isPrivatePreviewUrl(appUrl)) return null;
   return {
     text: label,
     web_app: { url: `${appUrl}${path}` },
@@ -1207,31 +1217,34 @@ export function startTelegramBotLoop() {
   // Fetch bot username automatically via Telegram getMe
   void ensureBotUsernameLoaded();
 
-  // Register Telegram command menu and Mini App button
   const appUrl = getPublicAppUrl();
-  void callTelegramApi('setMyCommands', {
-    commands: [
-      { command: 'start', description: 'Запуск и меню Little_Chef' },
-      { command: 'fridge', description: 'Подобрать рецепты по продуктам' },
-      { command: 'search', description: 'Поиск по кухням и категориям' },
-      { command: 'shopping', description: 'Список покупок с сайта' },
-      { command: 'plan', description: 'Меню на неделю' },
-      { command: 'timers', description: 'Активные таймеры готовки' },
-      { command: 'addrecipe', description: 'Добавить свой рецепт на сайт' },
-      { command: 'random', description: 'Случайный рецепт' },
-      { command: 'daily', description: 'Рецепт дня' },
-    ],
-  });
+  const isPublicApp = appUrl.startsWith('https://') && !isPrivatePreviewUrl(appUrl);
 
-  if (appUrl.startsWith('https://')) {
-    void callTelegramApi('setChatMenuButton', {
-      menu_button: {
-        type: 'web_app',
-        text: 'Little_Chef',
-        web_app: { url: `${appUrl}/miniapp` },
-      },
+  const registerCommandsAndMenu = () => {
+    void callTelegramApi('setMyCommands', {
+      commands: [
+        { command: 'start', description: 'Запуск и меню Little_Chef' },
+        { command: 'fridge', description: 'Подобрать рецепты по продуктам' },
+        { command: 'search', description: 'Поиск по кухням и категориям' },
+        { command: 'shopping', description: 'Список покупок с сайта' },
+        { command: 'plan', description: 'Меню на неделю' },
+        { command: 'timers', description: 'Активные таймеры готовки' },
+        { command: 'addrecipe', description: 'Добавить свой рецепт на сайт' },
+        { command: 'random', description: 'Случайный рецепт' },
+        { command: 'daily', description: 'Рецепт дня' },
+      ],
     });
-  }
+
+    if (isPublicApp) {
+      void callTelegramApi('setChatMenuButton', {
+        menu_button: {
+          type: 'web_app',
+          text: 'Little_Chef',
+          web_app: { url: `${appUrl}/miniapp` },
+        },
+      });
+    }
+  };
 
   const startPolling = () => {
     const poll = async () => {
@@ -1256,7 +1269,8 @@ export function startTelegramBotLoop() {
     void poll();
   };
 
-  if (isWebhookModeEnabled()) {
+  if (isWebhookModeEnabled() && isPublicApp) {
+    registerCommandsAndMenu();
     void (async () => {
       const reg = await registerTelegramWebhook();
       if (reg.ok) {
@@ -1269,6 +1283,35 @@ export function startTelegramBotLoop() {
     })();
   } else {
     void (async () => {
+      // Never hijack an active public production webhook (e.g. Railway) from a local/preview server
+      const forcePolling = process.env.TELEGRAM_FORCE_POLLING?.trim().toLowerCase() === 'true';
+      if (!forcePolling) {
+        try {
+          const infoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+          const infoJson = (await infoRes.json()) as {
+            ok?: boolean;
+            result?: { url?: string };
+          };
+          const liveWebhookUrl = infoJson.result?.url?.trim() || '';
+          if (liveWebhookUrl && !isPrivatePreviewUrl(liveWebhookUrl)) {
+            console.log(
+              `[Telegram Bot] Production webhook active (${liveWebhookUrl}); skipping preview polling & menu override.`
+            );
+            return;
+          }
+        } catch {
+          // Proceed safely if webhook status check cannot reach Telegram
+        }
+      }
+
+      if (isPrivatePreviewUrl(appUrl) && !forcePolling) {
+        console.log(
+          '[Telegram Bot] Running inside private preview URL; skipping deleteWebhook/menu override to protect Mini App auth.'
+        );
+        return;
+      }
+
+      registerCommandsAndMenu();
       await callTelegramApi('deleteWebhook', { drop_pending_updates: false });
       startPolling();
     })();

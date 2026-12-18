@@ -153,6 +153,9 @@ export async function pushKitchenSyncToServer(payload: {
     headers,
     body: JSON.stringify(payload),
   });
+  if (res.status === 401 && !auth.currentUser) {
+    setStoredTelegramSessionToken(null);
+  }
   if (!res.ok) return null;
   return res.json();
 }
@@ -210,6 +213,9 @@ export async function publishCommunityRecipeViaServer(recipe: Recipe): Promise<b
     headers,
     body: JSON.stringify({ recipe }),
   });
+  if (res.status === 401 && !auth.currentUser) {
+    setStoredTelegramSessionToken(null);
+  }
   return res.ok;
 }
 
@@ -229,6 +235,9 @@ export async function triggerServerCookingTimer(payload: {
     headers,
     body: JSON.stringify(payload),
   });
+  if (res.status === 401 && !auth.currentUser) {
+    setStoredTelegramSessionToken(null);
+  }
   if (!res.ok) return null;
   return res.json();
 }
